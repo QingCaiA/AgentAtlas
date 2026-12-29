@@ -1,0 +1,64 @@
+<!doctype html><html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AgentAtlas · 研究工作台</title><link rel="stylesheet" href="app.css"><link rel="icon" href="data:,"></head>
+<body>
+<div id="shade"></div>
+<aside class="rail" aria-label="主导航">
+ <div class="brand">
+  <svg viewBox="0 0 32 32" aria-hidden="true">
+   <path fill="#816aff" d="M2 25 13 4q3-5 6 0l11 21q1.5 4-3 4H5q-5 0-3-4Z"/>
+   <path fill="#5339c5" d="M3 28 16 13l5 7-8 9H5Z"/><path fill="#b9acff" d="m16 13 2-10 12 22q1 2-1 3Z"/>
+   <path fill="white" d="m9 23 7-13 7 13-7-5Z"/>
+  </svg>AgentAtlas
+ </div>
+ <button class="quick" id="quick" data-ico="search">快速跳转<kbd>Ctrl K</kbd></button>
+ <div class="rail-scroll"><nav id="nav" aria-label="功能"></nav></div>
+ <div class="rail-foot row apart">
+ <div><div id="mode" class="state">本机存储</div><small>127.0.0.1</small></div>
+ <button id="stop" class="tool" data-ico="power" title="关闭本机服务"></button>
+</div>
+</aside>
+<main id="main">
+ <header class="topbar">
+  <div class="crumbs">
+   <button class="tool" id="menu" data-ico="side" title="切换导航" aria-expanded="true"></button>
+   <span class="sep"></span><span class="desktopOnly">研究工作台</span><span class="desktopOnly" data-ico="right"></span>
+   <button class="flat" id="toList" data-ico="left">列表</button>
+   <h1 id="title">载入快照</h1>
+   <span class="trail-icon" data-ico="right"></span><span class="trail" id="crumb"></span>
+  </div>
+  <div class="actions"><label for="revision">版本</label><select id="revision" aria-label="版本"></select>
+ <button id="refresh" class="flat" data-ico="refresh">刷新</button><button id="write" class="solid" data-ico="plus" disabled>登记</button><span class="sep"></span>
+   <button class="tool" id="theme"></button><button class="tool" id="focus"></button>
+  </div>
+ </header>
+ <div id="historical" hidden>正在查看历史版本。切回最新版本后才能写入。</div>
+ <section class="tools-wrap"><div id="tools"></div><div id="desc"></div></section>
+ <div id="error" hidden role="alert"></div>
+ <div id="layout">
+  <section class="sidebar" aria-label="结果列表">
+
+   <div class="listhead"><div><span id="counter" aria-live="polite"></span></div>
+    <div class="row">
+     <button id="prev" class="tool" title="上一条 (K)" data-ico="up"></button>
+     <button id="next" class="tool" title="下一条 (J)" data-ico="down"></button>
+    </div>
+   </div>
+   <div class="results" id="left"></div>
+
+  </section>
+  <div id="reader" class="reader"><article id="right" aria-label="所选条目"></article></div>
+ </div>
+</main>
+<dialog id="commands" aria-label="快速跳转">
+ <div class="command-head" data-ico="search">
+  <input id="commandQuery" type="search" role="combobox" aria-expanded="true" aria-controls="matches" aria-label="查找页面或研究" autocomplete="off" placeholder="跳转到页面或研究编号…">
+  <button id="cmdClose" class="tool" title="关闭 (Esc)" data-ico="close"></button>
+ </div>
+ <div id="matches" role="listbox" aria-label="匹配结果"></div>
+ <div class="command-foot">↑ ↓ 选择　 Enter 打开　 Esc 关闭　 ·　/ 搜索　 J K 切换条目</div>
+</dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<dialog id="pop"><div class="pophead"><h2 id="popname"></h2><button id="close">关闭</button></div><div id="content"></div></dialog>
+<script src="research.js"></script><script src="questions.js"></script><script src="resources.js"></script><script src="agenda.js"></script><script src="proof-tools.js"></script><script src="methods.js"></script><script src="app.js"></script></body></html>
