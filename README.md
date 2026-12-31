@@ -1,32 +1,40 @@
 # AgentAtlas
 
-AgentAtlas 把研究记录和当时的原文一起保存为本地快照。
+AgentAtlas 为研究记录保存本地版本快照。每个版本都可以回查当时的记录和原文，便于核对结论的适用范围、查阅修订历史和追溯引用依据。
 
-摘录里只写了“集合 `A` 到自身的单射 `f` 一定是双射”。原文有没有写“有限”？回到当时的版本，就能核对这个关键条件。
+## 数据来源与版本管理
 
-## 在独立目录试读快照
+[MathAtlas](https://github.com/QingCaiA/math-atlas) 负责登记和检索研究资料。需要保留多次修订的记录时，AgentAtlas 从该资料库单向导入数据，不改写源库。
 
-示例只需 Python 3.11+ 标准库，本地运行，无需大模型账号、Lean，也无需先装 MathAtlas。克隆后进入项目目录。
+- 导入前可预览新增、修订和删除的记录。涉及修订或删除时需先复核。
+- 导入后可按研究编号和版本查询原文，或通过本机只读工作台浏览快照。
+- 事件日志用于核对记录的完整性。数学结论仍需根据原文和证明单独核验。
+
+[导入与版本查询指南](GUIDE.md)
+
+## 快速开始
+
+独立演示需要 Python 3.11 或更高版本，只使用标准库，无需安装 MathAtlas、Lean 或登录大模型服务。
 
 ```bash
 git clone https://github.com/QingCaiA/AgentAtlas.git
 cd AgentAtlas
 ```
 
-运行演示，它把 `A-DEMO` 写入 `.local/demo`，和实际默认库目录互不干扰。
+以下命令将演示记录 `A-DEMO` 写入 `.local/demo`，与默认库隔离。
 
 ```bash
 python -X utf8 demo.py
 ```
 
-先看记录里的 `limits`，再读同一版本的原文。
+按编号查询记录和同一版本的原文。
 
 ```bash
 python -X utf8 atlas.py --home .local/demo query study --id A-DEMO
 python -X utf8 atlas.py --home .local/demo query source --id A-DEMO
 ```
 
-原文第 3 行写明了有限性。第 5 行的非负整数后继函数 `n ↦ n+1` 只反驳去掉有限性后的断言。
+演示记录讨论有限集合到自身的单射必为双射。原文第 3 行明确了集合的有限性，与 `limits` 字段对应。第 5 行的反例只针对去掉有限性后的断言。
 
 打开本机只读工作台浏览快照，按 `Ctrl+C` 停止。
 
@@ -35,8 +43,6 @@ python -X utf8 atlas.py --home .local/demo serve --readonly --open
 ```
 
 ![AgentAtlas 只读工作台中的示例快照](docs/demo.png)
-
-快照保留了当时的依据。导入记录或生成候选都不能证明数学结论。
 
 ## 接入 MathAtlas 本地库
 
