@@ -21,9 +21,14 @@ class Service:
     def agenda(self,ix):
         from .agenda import Agenda
         with self.lock:
-            if not hasattr(ix,'agenda'):
+            from .candidate_review import FILE
+            path=self.store.home/FILE
+            try:token=digest(path.read_bytes()) if path.is_file() else None
+            except OSError:token='unavailable'
+            if not hasattr(ix,'agenda') or getattr(ix,'review_sha',None)!=token:
                 self.call('questions',rev=ix.s['rev'],limit=0)
                 ix.agenda=Agenda(self.store,ix,ix.frontier)
+                ix.review_sha=token
             return ix.agenda
 
     def __init__(self,store):
@@ -113,7 +118,13 @@ class Service:
             from . import use_stats
             from .methods import book
             with self.lock:
-                if not hasattr(ix,'use_data'):ix.use_data=use_stats.evidence(self.store,ix,book(self.store,ix))
+                from .premise_effects import FILE
+                path=self.store.home/FILE
+                try:token=digest(path.read_bytes()) if path.is_file() else None
+                except OSError:token='unavailable'
+                if not hasattr(ix,'use_data') or getattr(ix,'effect_sha',None)!=token:
+                    ix.use_data=use_stats.evidence(self.store,ix,book(self.store,ix))
+                    ix.effect_sha=token
             events,skipped=use_stats.records(self.store,ix,ix.use_data['valid'])
             return dict(rev=rev,snapshot=s['import'].get('MA:library',{}).get('sha'),ignored_events=skipped,
                 **use_stats.summary(ix.use_data,events,key,q,a.get('mode',''),limit,int(a.get('offset',0))))

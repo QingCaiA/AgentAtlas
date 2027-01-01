@@ -166,9 +166,19 @@ class Agenda:
         for k,v in self.studies.items():
             if k.startswith('A-XFER') or k.endswith('-NEXT'):continue
             for candidate in gaps(v):add(k,*candidate)
-        for name,r in s['route'].items():
-            if r.get('study') in self.studies and name.startswith('MA:I-'):
-                add(r['study'],'idea',r['goal'],'idea',r['goal'],False,name)
+        if self.sha:
+            from .candidate_review import Review,FILE
+            with closing(adapter.library(store,s)) as db:
+                review=Review(db,store.home/FILE,self.edges,self.studies,self.rev)
+                for name,r in s['route'].items():
+                    if name.startswith('MA:') and name[3:] in review.ideas and r.get('study') in self.studies:
+                        add(r['study'],'idea',r['goal'],'idea',r['goal'],False,name)
+                for row in self.rows:
+                    f=row['freshness']=review.assess(row)
+                    if f['stale'] or f['state']=='narrowed':
+                        row['status']=f['state']
+                    elif row['status']=='candidate' and f['state']!='current':
+                        row['status']='check_successor'
         # Collapse identical formal targets only for display. Retain each provenance and review.
         groups={}
         for x in questions:
@@ -192,22 +202,25 @@ class Agenda:
             groups[key]=row
             self.rows.append(row)
             self.by_id[x['id']]=row
-        self.rows.sort(key=lambda x:(x['status']!='candidate',-self.studies[x['study']]['_rev'],
+        self.rows.sort(key=lambda x:(x.get('freshness',{}).get('stale',False),x['status']!='candidate',-self.studies[x['study']]['_rev'],
                                      x['study'],x['id']))
 
     def select(self,key='',q='',mode=''):
-        if key in self.by_id:return [self.by_id[key]]
+        from .candidate_review import matches_mode
+        if 'MA:'+key in self.by_id:key='MA:'+key
+        exact=self.by_id.get(key)
         def keep(r):
-            if key and not any(matches(k,key) for k in r.get('copies',[r['study']])):return False
+            if key and not exact and not any(matches(k,key) for k in r.get('copies',[r['study']])):return False
             if q and q.casefold() not in (dump(r)+self.studies[r['study']]['title']).casefold():return False
-            return mode in ('','all',r['status'],r['kind'],r['source']) or (
+            return matches_mode(r,mode) or mode in (r['status'],r['kind'],r['source']) or (
                 mode=='derived' and r['origin']=='推导候选')
-        return [r for r in self.rows if keep(r)]
+        return [r for r in ([exact] if exact else self.rows) if keep(r)]
 
     def page(self,key,q,mode,limit,offset):
         rows=self.select(key,q,mode)
         return dict(rev=self.rev,snapshot=self.sha,total=len(rows),counts=dict(Counter(r['kind'] for r in rows)),
-                    results=rows[offset:offset+limit],notice='按状态和接收版本排列。推导候选须核对原文和后续，不代表新颖或成立。')
+                    results=rows[offset:offset+limit],freshness_counts=dict(Counter(r['freshness']['state'] for r in rows if 'freshness' in r)),
+                    notice='已解决和被否定只针对原问题。范围缩小仍有余项，疑似过期须复核。')
 
     def tree(self,key):
         require(key,'需要题号或研究编号')
@@ -228,7 +241,7 @@ class Agenda:
             dict(id=k,revision=self.studies[k]['_rev'],title=self.studies[k]['title'],status=self.studies[k]['status'],
                  summary=self.studies[k]['summary'],limits=self.studies[k]['limits'],questions=grouped[k],
                  **self.history[k]) for k in order],
-            notice='关系可能含比较和多个父项。后续只触发复核，只有已审主张可以解决问题。')
+            notice='关系可能含比较和多个父项。单凭关系无法解决问题。另查已审主张与绑定原件的候选复核。')
 
     def resume(self,key,limit):
         tree=self.tree(key)
@@ -287,7 +300,7 @@ class Agenda:
             state='new' if not a else 'not_visible' if not b else 'changed'
             updates.append(dict(id=k,change=state,question=(b or a)['question'],
                                 prior=a and a['status'],current=b and b['status'],
-                                successors=b and b.get('successors',[]),coverage=b and b.get('coverage',[])))
+                                successors=b and b.get('successors',[]),coverage=b and b.get('coverage',[]),freshness=b and b.get('freshness')))
         edges=[e for e in self.edges if e not in previous.edges and
                (matches(e['src'],key) or matches(e['dst'],key))]
         return dict(before=previous.rev,rev=self.rev,updates=updates,edges=edges,
@@ -295,7 +308,7 @@ class Agenda:
 
     def brief(self,key,role,advice=False):
         require(role in ('explore','proof','audit','counter','synthesis'),'不支持的任务类型')
-        row=self.by_id.get(key)
+        row=self.by_id.get(key) or self.by_id.get('MA:'+key)
         k=row['study'] if row else key
         require(k in self.studies,'请指定有效的研究或问题编号')
         v=self.studies[k]
@@ -342,6 +355,8 @@ class Agenda:
             from .research_flow import gate
             out['assessment']=gate(self,focus)
             if out['assessment']['reasons']:out['task']='先暂停派题并复核。'+'。'.join(out['assessment']['reasons'])+'。'+out['task']
+            if focus.get('freshness',{}).get('stale'):
+                out['task']='旧目标已归档，勿作为新任务。'+'。'.join(out['assessment']['reasons'])
         return dict(**out,receipt=digest(dump(out)))
 
 

@@ -4,7 +4,7 @@ from collections import Counter
 from contextlib import closing
 from .store import require,digest,dump,moment
 from . import adapter
-from .proof_calls import calls, matches
+from .proof_calls import calls, matches, identity
 from .method_view import edition,CATALOG
 from .proof_tools import Tools,REVIEW
 from .resources import safe
@@ -71,6 +71,23 @@ def evidence(store,ix,book):
     with closing(adapter.library(store,ix.s)) as db:
         tools=Tools(db,store.home/REVIEW,book,snap)
         found=calls(db,tools,payload,'',False)
+        from .premise_effects import project,FILE
+        reviewed=project(db,tools,payload,store.home/FILE,snap,'',found)
+        from . import premise_audit
+        applications=premise_audit.project(db,tools,payload,page=found)
+        effects={}
+        # Attribute only arguments linked to a specific upstream proof. Local
+        # proofs remain separate from the contributions of upstream declarations.
+        for x in applications['results']:
+            for uid in {p['provider'] for p in x['discharged'] if p.get('provider')}:
+                supplied=[{k:p[k] for k in ('name','type','argument')} for p in x['discharged'] if p.get('provider')==uid]
+                effects.setdefault(uid,[]).append(dict(id=x['id'],caller=x['caller'],target=x['target'],
+                    consumer=x['tool'],step=x['step']+'#'+str(x['occurrence']),discharged=supplied,
+                    remaining=[p['name'] for p in x['remaining']]))
+        for x in reviewed['results']:
+            effects.setdefault(x['provider']['step'],[]).append(dict(
+                id=x['id'],caller=x['caller'],target=x['target'],consumer=x['original']['tool'],
+                step=x['original']['step'],discharged=x['discharged'],remaining=x['remaining']))
         valid={k for k,c in tools.cards.items() if c['kind'] not in ('design','audit','stale')}
         rows=[]
         for group in found['results']:
@@ -81,15 +98,17 @@ def evidence(store,ix,book):
                 require(len(src)==1,'声明定位不唯一')
                 rows.append(dict(source=step['source'],tool=step['tool'],hash=src[0][0],
                     target=step['target'],caller=step['caller'],caller_hash=site['caller_hash'],
-                    method=step['method'],at_entry=step['at_entry'],body=bool(step['body_check']),
+                    effects=effects.get(identity(step),[]),method=step['method'],at_entry=step['at_entry'],body=bool(step['body_check']),
                     site=dict(file=site['file'],line=site['line'],sha=site['sha']),
                     why=step.get('role',''),result=step.get('result','')))
-    return dict(rows=rows,warnings=found['warnings'],excluded=found['excluded'],valid=valid,methods=book.version)
+    warnings=found['warnings']+[r for r in reviewed['warnings'] if r not in found['warnings']]
+    warnings.extend(r for r in applications['warnings'] if r not in warnings)
+    return dict(rows=rows,warnings=warnings,excluded=found['excluded'],valid=valid,methods=book.version)
 
 def families(k):return set(re.findall(r'(?<![A-Za-z0-9])R\d+(?!\d)',k))
 
 def summary(data,events,key='',q='',mode='',limit=20,offset=0):
-    require(mode in ('','all','body','cross','blocked','manual') and offset>=0,'筛选或偏移无效')
+    require(mode in ('','all','body','cross','blocked','manual','effects') and offset>=0,'筛选或偏移无效')
     groups={}
     for v in data['rows']+events:
         if key and not matches(key,v['source'],v.get('target','')):continue
@@ -104,7 +123,10 @@ def summary(data,events,key='',q='',mode='',limit=20,offset=0):
         other=[v for v in cross if families(v['source']) and families(v['target']) and not families(v['source'])&families(v['target'])]
         ev=g['events']
         counts=Counter(v['kind'] for v in ev)
-        g.update(sources=sorted({v['source'] for v in sites+ev}),targets=sorted({v['target'] for v in sites}),
+        reviewed=[x for s in sites for x in s.get('effects',[])]
+        slots={(x['step'],p['name']) for x in reviewed for p in x['discharged']}
+        if mode=='effects' and not slots:continue
+        g.update(reviewed_discharged=len(slots),sources=sorted({v['source'] for v in sites+ev}),targets=sorted({v['target'] for v in sites}),
             proof_sites=len(sites),body_sites=sum(x['body'] for x in sites),cross_study=len(cross),
             cross_topic=len(other),cross_body=sum(x['body'] for x in cross),
             target_proofs=len({(x['caller'],x['caller_hash']) for x in sites}),
@@ -115,8 +137,8 @@ def summary(data,events,key='',q='',mode='',limit=20,offset=0):
         if mode=='blocked' and not g['reported_blocked'] or mode=='manual' and not ev:continue
         result.append(g)
     result.sort(key=lambda v:(-v['cross_body'],-v['body_sites'],-v['proof_sites'],v['id']))
-    counts={k:sum(g[k] for g in result) for k in ['proof_sites','body_sites','cross_study','cross_topic','cross_body','checked_entry_body','lookups','reported_blocked','reported_contributions','reported_discharged']}
+    counts={k:sum(g[k] for g in result) for k in ['proof_sites','body_sites','cross_study','cross_topic','cross_body','checked_entry_body','lookups','reported_blocked','reported_contributions','reported_discharged','reviewed_discharged']}
     counts['distinct_targets']=len({(v['caller'],v['caller_hash']) for g in result for v in g['sites']})
     return dict(total=len(result),counts=counts,offset=offset,results=result[offset:offset+limit],
         methods=data['methods'],warnings=data['warnings'],excluded=len(data['excluded']),
-        notice='按声明全名与代码摘要分组。源码调用位置、证明项回执、跨登记和题号不交分别统计。只测已索引样本。检索只记主动启用的有效入口。消除前提、失败原因与成果贡献是自报，不能推出因果或成功率。')
+        notice='按声明全名与正文摘要分组。复核消除仅归给实际提供该项证明的工具。同一行的不同应用分开，调用者自行完成的分支请查前提消除。自报与复核分列，不能推出因果或成功率。')

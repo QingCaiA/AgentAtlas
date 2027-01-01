@@ -57,7 +57,9 @@ def main():
     a.add_argument('--baseline',type=Path)
     a.add_argument('--package',type=Path,dest='packages',action='append',default=[])
     a.add_argument('--plan',action='store_true')
-    a=sp.add_parser('review-pack',help='导出本机送审包到新 ZIP 文件')
+    a=sp.add_parser('review-check',help='独立核对送审包的文件、清单和证据行号，不执行内容')
+    a.add_argument('path',type=Path)
+    a=sp.add_parser('review-pack',help='导出本机送审包到新 ZIP 文件并自检')
     a.add_argument('--id',required=True)
     a.add_argument('--rev',type=int)
     a.add_argument('--out',type=Path,required=True)
@@ -73,7 +75,7 @@ def main():
     a.add_argument('--offset',type=int)
     a.add_argument('--trial',help='临时对照一段新文稿，不写入研究库')
     a.add_argument('--id');a.add_argument('--q')
-    a.add_argument('--mode',help='proofpaths 用 joint / calls / pending。methods 用 steps 查具体调用，proof 查跨研究使用，internal 查同项使用。tools 用 steps 仅列有已核步骤的研究。')
+    a.add_argument('--mode',help='proofpaths 用 joint / calls / effects / shared / boundaries / drafts / pending。methods 用 steps 查具体调用，proof 查跨研究使用，internal 查同项使用。tools 用 steps 仅列有已核步骤的研究。')
     a.add_argument('--status');a.add_argument('--limit',type=int);a.add_argument('--rev',type=int)
     a.add_argument('--at');a.add_argument('--before',type=int)
     a.add_argument('--sha');a.add_argument('--line',type=int)
@@ -94,6 +96,10 @@ def main():
     args=vars(p.parse_args())
     command=args.pop('command')
     home=args.pop('home')
+    if command=='review-check':
+        from agentatlas.packet_check import verify_packet
+        print(json.dumps(verify_packet(args['path']),ensure_ascii=False,indent=2))
+        return
     if command=='lean-audit':
         from agentatlas.lean_audit import run
         print(json.dumps(run(home,**args),ensure_ascii=False,indent=2))
@@ -158,11 +164,14 @@ def main():
             raise ValueError('仅 tools 当前版本可选择记录检索')
         markdown=args.pop('markdown')
         compact=args.pop('compact')
-        if compact and args['op'] not in ('tools','methods','questions','discover','checks','modules','proofpaths','lemmas'):
-            raise ValueError('--compact 仅支持 tools / methods / questions / discover / checks / modules / proofpaths / lemmas')
+        if compact and args['op'] not in ('tools','methods','questions','discover','checks','modules','proofpaths','lemmas','reviewpack'):
+            raise ValueError('--compact 仅支持 tools / methods / questions / discover / checks / modules / proofpaths / lemmas / reviewpack')
         if markdown and args['op'] not in ('brief','dossier'):raise ValueError('--markdown 仅适用于 brief 或 dossier')
         api=Service(db)
         res=api.call(**{k:v for k,v in args.items() if v is not None})
+        if compact and args['op']=='reviewpack':
+            from agentatlas.review_pack import compact as preview_pack
+            print(json.dumps(preview_pack(res),ensure_ascii=False,separators=(',',':')));return
         if record_lookup:
             from agentatlas.use_stats import record_lookup
             res['lookup_receipt']=record_lookup(db,api,res)

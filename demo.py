@@ -17,6 +17,12 @@ def sample(path):
     name = doc['sources'][0]
     raw = (EXAMPLES / name).read_bytes()
     sha = digest(raw)
+    # Mirror the evidence anchors produced when MathAtlas registers this card.
+    for claim in doc.get('main_claims', []):
+        for ref in claim['evidence']:
+            if ref['source'] != name or not 1 <= ref['line'] <= len(raw.splitlines()):
+                raise ValueError('演示主张未指向随附原文的有效行')
+            ref.update(sha=sha, end_line=ref['line'], anchor_state='located')
     with closing(sqlite3.connect(path)) as db:
         db.executescript((EXAMPLES / 'schema.sql').read_text(encoding='utf-8'))
         with db:
@@ -39,6 +45,7 @@ def main():
         raise SystemExit('演示目录已被其他记录占用。未替换数据。')
     print('演示库 .local/demo  ·  A-DEMO  ·  版本', store.read()['rev'])
     print('查看原件  python -X utf8 atlas.py --home .local/demo query source --id A-DEMO')
+    print('预览送审材料  python -X utf8 atlas.py --home .local/demo query reviewpack --id A-DEMO --compact')
 
 
 if __name__ == '__main__':

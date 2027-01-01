@@ -12,6 +12,29 @@ python -X utf8 atlas.py --home .local/demo query source --id A-DEMO --rev 1
 python -X utf8 atlas.py --home .local/demo query questions --id A-DEMO --compact
 ```
 
+## 本地送审包
+
+先预览研究记录和附件范围，再将选定快照的送审材料写入一个新文件。下面使用独立演示库，输出文件名不能与已有文件重复。
+
+```bash
+python -X utf8 atlas.py --home .local/demo query reviewpack --id A-DEMO --compact
+python -X utf8 atlas.py --home .local/demo review-pack --id A-DEMO --out A-DEMO.zip
+python -X utf8 atlas.py review-check A-DEMO.zip
+```
+
+`TRACE.md` 列出证据位置，`INVENTORY.md` 说明附件收录情况。先查缺件、歧义和版本差异，再对照原文件核验结论。压缩包可能含有原文和未公开材料，请留在本地。
+
+`review-check` 支持第 2 版送审包，无需连接源库，也不会解包执行代码。返回 `PASS` 表示包内记录通过一致性检查，不能据此认证来源、确认所有依赖均已收录或判定证明正确。旧包请从对应快照重新导出。
+
+## 复查候选与证明调用
+
+```bash
+python -X utf8 atlas.py --home .local/demo query agenda --mode active
+python -X utf8 atlas.py --home .local/demo query proofpaths --mode effects --compact
+```
+
+候选查询可改用 `--mode review` 查看待复核项。证明调用查询中，`effects` 用于查看前提记录，`shared` 用于对照共同调用，`boundaries` 用于查看反例适用范围。查询结果取决于该版本已收录的材料，演示库中部分结果可以为空。
+
 ## 初始化并预览导入
 
 日常库与演示目录彼此独立，导入过程只读取源库。接入日常库前先初始化，再从指定源库执行预览。

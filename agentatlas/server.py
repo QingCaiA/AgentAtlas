@@ -4,7 +4,7 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from urllib.parse import urlsplit
 from pathlib import Path
 from .service import Service
-from .store import dump,require
+from .store import HOME,dump,require
 ROOT=Path(__file__).resolve().parents[1]/'web'
 
 def create(store,port=0,readonly=False):
@@ -59,7 +59,10 @@ def create(store,port=0,readonly=False):
                     threading.Thread(target=self.server.shutdown,daemon=True).start()
                     return
                 if op=='info':
-                    self.send(200,{'readonly':readonly})
+                    # Report only the profile type, never the user’s absolute path.
+                    profile = ('demo' if store.home == HOME / 'demo' else
+                               'default' if store.home == HOME else 'custom')
+                    self.send(200,{'readonly':readonly, 'profile':profile})
                     return
                 result=api.call(op,**args)
                 self.send(200,result)

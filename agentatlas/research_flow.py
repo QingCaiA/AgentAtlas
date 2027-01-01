@@ -59,11 +59,17 @@ def gate(board,row):
     if kind=='cases' and not re.search('未|剩|候选|可能|待|尚',quote):reasons.append('缺少尚待判定的分支')
     if not quote or not question.strip() or not src['summary'].strip():reasons.append('缺少前作或目标陈述')
     if row.get('claims') or row['status']=='local_result':reasons.append('有已登记解决主张，先查原件')
+    f=row.get('freshness',{})
+    if f and f['state']!='current':
+        from .candidate_review import describe
+        reasons.append(describe(f))
     follow=coverage(board,row)
+    if f.get('successor'):
+        follow.sort(key=lambda x:x['id']!=f['successor'])
     if follow or row.get('successors') or row['status']=='check_successor':
         reasons.append('有后继，逐条对齐对象、前提与量词')
     if row['status']!='candidate' and not reasons:reasons.append('状态需复核 · '+row['status'])
-    return dict(id=row['id'],study=row['study'],state='review' if reasons else 'candidate',
+    return dict(id=row['id'],study=row['study'],state='stale' if f.get('stale') else 'review' if reasons else 'candidate',freshness=f,
         reasons=reasons,previous=src['summary'],bounds=src['limits'],delta=question,
         check=row.get('method','核对新增条件'),stop=row.get('stop',''),follow_count=len(follow),
         follow=follow[:4],all_follow_ids=[x['id'] for x in follow],
@@ -86,7 +92,7 @@ def add_context(board,out):
 
 def dossier(board,key,limit=5):
     require(1<=limit<=30,'简报条数限 1–30')
-    task=board.by_id.get(key)
+    task=board.by_id.get(key) or board.by_id.get('MA:'+key)
     start=task['study'] if task else key
     require(start in board.studies,'找不到有效研究或问题，请检查版本与停用状态')
     # Prefer matching project IDs over neighbouring studies connected by comparison.
@@ -112,7 +118,7 @@ def dossier(board,key,limit=5):
     group=lambda state:[r for r in gates if r['state']==state][:limit]
     result=dict(rev=board.rev,snapshot=board.sha,topic=topic,study=start,key=key,
         original=card(topic),current=[card(k) for k in current],parents=[card(k) for k in direct],
-        focus=gates[0] if task else None,candidates=group('candidate'),review=group('review'),
+        focus=gates[0] if task else None,candidates=group('candidate'),review=group('review'),archived=group('stale'),
         cases=[r for r in board.failures if r['study'] in ids and r['outcome']=='已登记反例或边界'][:limit],
         lean=[],references=[],questions=board.studies[topic].get('questions',[]),
         notice='原记录、修订与未决候选分列。后继关系不证明覆盖。引用前核对原文、定义、量词和剩余前提。')
@@ -151,6 +157,7 @@ def render(d):
     if d['focus']:block('指定问题',[prompt(d['focus'])])
     block('候选与下一项检验',[prompt(r) for r in d['candidates']])
     block('先核对后继或澄清题意',[prompt(r) for r in d['review']])
+    if d.get('archived'):block('已归档旧目标',[prompt(r) for r in d['archived']])
     block('反例与边界',[r['id']+'　'+r['statement']+'\n\n'+str(r['scope']) for r in d['cases']])
     if 'risk' in d:
         block('相似失败路线 · 核实条件再决定是否重试', [d['risk']['notice']]+[

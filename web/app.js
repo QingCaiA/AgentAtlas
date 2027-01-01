@@ -234,7 +234,7 @@ const tabs=[
  ['lean','Lean 声明','按名称定位已存源码。名称命中仅供导航。','M8 6L2 12L8 18M16 6L22 12L16 18M14 3L10 21'],
  ['log','版本记录','查看事件、路线变化和每次修订产生的影响。','M3 12A9 9 0 1 0 6 5L3 8M3 2V8H9M12 7V12L16 15']
 ];
-let page='study',rev=0,head=0,overview,readOnly=true,tick=0,focusKey='',latestLog=[];
+let page='study',rev=0,head=0,overview,readOnly=true,tick=0,focusKey='',latestLog=[],storeProfile='custom';
 const el=(t,v,c)=>{const e=document.createElement(t);if(v!=null)e.textContent=v;if(c)e.className=c;return e};
 const node=(...kids)=>{let n=el('div');n.append(...kids);return n};
 const row=(...kids)=>{let v=node(...kids);v.className='row';return v};
@@ -419,7 +419,7 @@ async function showStudy(x){
    content.append(button('分支与后续',()=>branchPanel(x.id)),button('查跨项目联系',()=>jump('discover',x.id),'sub'))
   }else if(i===2){
    content.append(desk.section('原件与证明','file'),
-    row(button('查看原件',()=>source(x.id),'solid'),button('文件目录',files),button('Lean 声明',()=>jump('lean',x.id)),button('拆解这份原文',()=>jump('extract',x.id))));
+    row(button('查看原件',()=>source(x.id),'solid'),button('逐项证据与附件检查',()=>researchDesk(x.id,'reviewpack')),button('文件目录',files),button('Lean 声明',()=>jump('lean',x.id)),button('拆解这份原文',()=>jump('extract',x.id))));
    if(overview.snapshot)content.append(detail('在 MathAtlas 中定位',small('在本机 MathAtlas 的 vault/index.html 中检索此编号。两库的快照可能不同。'),code(x.id)))
    if(v.questions?.length)content.append(detail('原始问题与范围（'+v.questions.length+'）',...v.questions.map(m=>line(text(m.question),small(m.scope)))));
    content.append(detail('定位与检索依据',small(v.file),code(v.doc),json(x.ranks)),
@@ -583,7 +583,7 @@ $('refresh').onclick=()=>wrap(()=>refresh());
 $('revision').onchange=()=>wrap(()=>{focusKey='';return refresh(Number($('revision').value))});
 $('write').onclick=()=>editor();
 $('stop').onclick=()=>wrap(async()=>{if(confirm('关闭当前工作台的本机服务？已登记内容会保留。')){await api('exit');sessionStorage.removeItem('atlas-session');document.body.replaceChildren(el('div','工作台已关闭，可再次从本机启动。','empty'))}});
-wrap(async()=>{readOnly=(await api('info')).readonly;await refresh()})
+wrap(async()=>{const info=await api('info');readOnly=info.readonly;storeProfile=info.profile;await refresh()})
 
 
 
@@ -749,8 +749,88 @@ function jointPanel(x){
     button('核对原件 · '+s.file+' L'+s.line,()=>source(s.study,s.sha,s.line),'sub')));
  return parts
 }
+function effectPanel(x){
+ const p=x.provider,c=x.original;
+ const premise=u=>line(el('strong',u.name+' · '+u.type),code('传入 '+u.argument));
+ const go=(s,n,label)=>button(label+' · '+s.file+' L'+n,()=>source(s.study,s.sha,n),'sub');
+ const declaration=(label,s)=>detail(label+' · '+s.tool,el('pre',s.signature),
+    go(s.ref,s.ref.line,'核对原声明'),...s.inputs.map(premise),detail('证明项回执',json(s.receipt)));
+ return [row(tag('已核对直接传参'),code(x.target)),el('h2',x.caller),
+   text(x.title),box('由这一步消掉的原前提',node(...x.discharged.map(premise)),'good'),
+   ...(x.audit?[...x.discharged.map(u=>text(u.name+'　'+x.audit.supplied[u.name])),
+      box('构造这一步仍需的条件',node(...x.audit.requires.map(premise))),
+      ...(x.audit.data.length?[detail('数据参数，不计入已消项',...x.audit.data.map(premise))]:[])]:[
+      detail('构造所用的原始输入',...p.inputs.map(premise))]),
+   el('h3','代入对象'),text(Object.entries(x.objects).map(([a,b])=>a+' ↦ '+b).join('　')),
+   el('h3','原声明仍需的输入 · '+x.remaining.length),...x.remaining.map(u=>node(premise(u),...(x.audit?[small(x.audit.retained[u.name])]:[]))),
+   small('这里列出这一步以外的输入。下方可核对目标证明实际传了什么。'),
+   el('h3','目标证明'),el('pre',p.code+'\n'+c.code),
+   row(go(c.site,c.site.caller_line,'目标声明'),go(p.site,p.site.line,'构造'),go(c.site,c.site.line,'使用')),
+   declaration('原声明与实参',c),declaration('构造方法及其所需条件',p),
+   detail('目标声明与适用范围',el('pre',x.target_signature),text(x.guard)),
+   box('受阻例',x.blocked,'warn'),
+   ...(x.cases.length?[small('相关反例只约束各自注明的范围。'),...x.cases.map(methodCase)]:[]),
+   button('返回目标端调用',()=>openPage('proofpaths','calls|'+x.caller),'sub')];
+}
+
+function boundaryPanel(x){
+ const span='L'+x.line+(x.end===x.line?'':'–'+x.end);
+ return [row(tag(x.lane),code(x.id)),el('h2',x.title),small(x.scope),
+   box('这个例子排除了什么',x.blocks,'warn'),box('仍然可能成立的情形',x.preserves),
+   el('h3','反例与见证'),text(x.statement),text(x.witness),small(x.verification),
+   row(button('核对原件 · '+x.file+' '+span,()=>source(x.study,x.sha,x.line),'solid'),
+       button('查关联的前提记录',()=>openPage('proofpaths','effects|'+x.id),'sub')),
+   detail('原文摘录 · '+span,el('pre',x.quote),code(x.sha)),
+   button('回到研究 · '+x.study,()=>jump('study',x.study),'sub')];
+}
+
+function applicationPanel(x){
+ const s=x.site,r=x.ref;
+ const at=(label,ref,n)=>button(label+' · '+ref.file+' L'+n,()=>source(ref.study,ref.sha,n),'sub');
+ const slot=p=>line(row(code(p.name),small('←'),code(p.argument)),text(p.reason),
+    ...(p.provider_name?[small('构造来自 '+p.provider_name)]:[]),
+    detail('形参类型与实参证据 · L'+p.line+(p.end===p.line?'':'–'+p.end),
+      el('pre',p.type),el('pre',p.code),at('核对实参',s,p.line),detail('证明项明细',json(p.term))));
+ const parts=[row(tag(x.lane),tag(x.source===x.target?'同一登记':'跨登记'),code(x.id)),
+   el('h2',x.title),small(x.model+' · '+s.file+' L'+s.line+' · 第 '+x.occurrence+' / '+x.occurrences+' 次应用'),
+   box('这次调用得到的结论',x.result),text(x.objects),box('目标仍需满足',x.retains),
+   row(at('原声明',r,r.line),at('目标声明',s,s.caller_line),at('调用处',s,s.line))];
+ if(x.peers.length){
+   parts.push(desk.section('同一定理的其他调用','branch'),
+     small('同一份定理证明可以用于不同对象。每次调用分别核对前提。'),
+     row(...x.peers.map(p=>button(p.model+' · '+p.caller+' · 第 '+p.occurrence+' 次',
+          ()=>openPage('proofpaths','effects|'+p.id),'sub')),
+         button('查看整组',()=>openPage('proofpaths','shared|'+x.id),'sub')));
+ }
+ for(const [label,links] of [['上游证明',x.upstream],['使用本证明的目标',x.downstream]]){
+   if(links?.length)parts.push(detail(label+' · '+links.length,
+     small('逐段核对直接应用。沿路径查看时不重复统计上游前提。'),
+     ...links.map(p=>button(p.caller+' → '+p.tool+' · '+p.model,()=>openPage('proofpaths','effects|'+p.id),'sub'))));
+ }
+ const groups=[['本步补齐',x.discharged],['特化后成立',x.special],['保留或限制',x.remaining],['展开后输入',x.expanded]];
+ parts.push(desk.section('逐项核对','check'),row(...groups.map(([label,items])=>tag(label+' '+items.length))));
+ if(!groups.some(([,items])=>items.length))parts.push(small('本次应用没有命题实参。返回的结论不计入补齐数。'));
+ for(const [label,items] of groups)if(items.length){
+   parts.push(box(label,node(...items.map(slot)),items===x.discharged?'good':''));
+ }
+ parts.push(box('适用边界',x.limit,'warn'));
+ if(x.cases.length){
+   parts.push(desk.section('相关反例','shield'),...x.cases.map(c=>line(
+      button(c.title+' · '+c.id,()=>openPage('proofpaths','boundaries|'+c.id),'sub'),
+      text(c.blocks),small(c.preserves),at('原件',c,c.line))));
+ }
+ parts.push(detail('两端声明与调用原文',small(x.source),el('pre',x.signature),
+      small(x.target),el('pre',x.target_signature),el('pre',s.quote)),
+   detail('完整形参与目标假设',json(x.inputs),json(x.context)),
+   detail('证明项与实参核对回执',json(x.receipt)),
+   row(button('看目标端调用',()=>openPage('proofpaths','calls|'+x.caller),'sub'),
+       button('查看来源方法',()=>jump('methods',x.method),'sub')));
+ return parts
+}
+
 function callsPanel(x){
  const parts=[el('h2',x.caller),text(x.targets.join('、')),el('pre',x.signature),
+   button('查前提消除记录',()=>openPage('proofpaths','effects|'+x.caller),'sub'),
    text(x.reported_status),box('适用范围',x.guard,'warn')];
  for(const s of x.steps){
    parts.push(row(tag(s.at_entry?'直接用于核对入口':'用于中间定理'),tag(s.body_check?'已查编译证明项':'源码核对'),code(s.source)),
@@ -759,32 +839,50 @@ function callsPanel(x){
  }
  return parts
 }
+function draftPanel(x){
+ return [row(tag('尚未确认前提'),code(x.target)),el('h2',x.caller),text(x.title),
+  box('直接传入的参数，可能包含数据',node(...x.linked.map(p=>text(p.name+' · '+p.type+' ← '+p.argument))),'warn'),
+  el('pre',x.code),button(x.file+' L'+x.provider[0]+'–'+x.consumer[1],()=>source(x.target,x.sha,x.provider[0]),'sub'),
+  detail('复核所需输入与位置',json(x)),button('核对目标与回执',()=>openPage('proofpaths','calls|'+x.caller),'sub')];
+}
 function goalView(data,mode,initial){
- const c=data.counts;
- $('counter').textContent=c?c.target_proofs+' 个目标 · '+c.entry_body_check+' 个已核入口有证明项证据 · 其中跨研究 '+c.cross_entry_body_check:
-    data.total+(mode==='joint'?' 个目标':' 项待核研究');
+ const c=data.counts,summary=data.summary||{};
+ const apps=typeof summary.applications==='object'?summary.applications:summary;
+ const counter=$('counter');
+ if(mode==='boundaries')counter.textContent=data.total+' 条反例 · '+Object.keys(summary.by_lane||{}).length+' 个方向';
+ else if(mode==='effects'||mode==='shared'){
+   counter.textContent=data.total+' 条记录 · '+summary.targets+' 个目标 · 补齐 '+summary.discharged+' 项';
+   if(apps.applications)counter.textContent+=' · 特化 '+apps.special+' · 保留 '+apps.remaining+' · 展开 '+apps.expanded;
+ }else counter.textContent=c?c.target_proofs+' 个目标 · '+c.entry_body_check+' 个已核入口有证明项证据 · 其中跨研究 '+c.cross_entry_body_check:
+    data.total+(mode==='drafts'?' 组传参待核':mode==='joint'?' 个目标':' 项待核研究');
  $('desc').textContent=data.notice;
  const notes=[...(data.warnings||[]),...(data.excluded||[])];
  const foot=notes.length?[detail('核对提示及不计入的记录 · '+notes.length,json(notes))]:[];
- const render=x=>[...(mode==='calls'?callsPanel(x):mode==='joint'?jointPanel(x):
+ if(summary.legacy_discharged!=null)foot.unshift(small('补齐数含旧版相邻传参 '+summary.legacy_discharged+' 项。特化、保留与展开仅统计逐项核验的应用。'));
+ const render=x=>[...(mode==='boundaries'?boundaryPanel(x):x.kind==='application'?applicationPanel(x):
+    mode==='drafts'?draftPanel(x):mode==='effects'?effectPanel(x):mode==='calls'?callsPanel(x):mode==='joint'?jointPanel(x):
     [el('h2',x.title),button('看研究入口',()=>jump('tools',x.target),'solid'),...x.items.map(y=>detail(y.caller||y.reason,json(y)))]),...foot];
  if(!data.results.length){
    $('left').replaceChildren(text('当前筛选无结果'));
    $('right').replaceChildren(text(data.notice),...foot);
+   if(mode==='effects')$('right').append(button('查目标端调用并人工核对',()=>openPage('proofpaths','calls|'+initial),'solid'));
+   if(mode==='shared')$('right').append(button('查看单次前提记录',()=>openPage('proofpaths','effects|'+initial),'solid'));
    return
  }
  return list(data.results,x=>x.id,x=>x.title||x.caller,
-   x=>x.diagnosis||(x.steps?x.steps.length+' 个步骤 · '+x.target:x.items.length+' 项待核'),
-   x=>x.steps?(x.entry_body_check?'已核入口':x.has_body_check?'已查证明项':'源码'):x.items?'待核':x.witness_conflict?'见证不合':'核对前提',
-   x=>{focusKey=mode+'|'+initial;return render(x)},'')
+   x=>mode==='boundaries'?x.blocks:x.kind==='application'?x.model+' · '+x.site.file+' L'+x.site.line+(x.occurrences>1?' · 第 '+x.occurrence+' 次':''):
+      x.linked?x.caller:x.discharged?x.caller+' · 其余 '+x.remaining.length+' 项':x.diagnosis||(x.steps?x.steps.length+' 个步骤 · '+x.target:x.items.length+' 项待核'),
+   x=>mode==='boundaries'?x.lane:x.kind==='application'?'补齐 '+x.discharged.length+' · 保留 '+x.remaining.length:
+      x.linked?'待复核':x.discharged?'已消 '+x.discharged.map(p=>p.name).join('、'):x.steps?(x.entry_body_check?'已核入口':x.has_body_check?'已查证明项':'源码'):x.items?'待核':x.witness_conflict?'见证不合':'核对前提',
+   x=>{focusKey=mode+'|'+initial;return render(x)},mode==='shared'?initial:'')
 }
 
 
 async function proofPathsPage(first=''){
- const filter=select([['','固定目标'],['joint','联合见证'],['calls','目标端调用'],['pending','新增待核']]);
+ const filter=select([['','固定目标'],['joint','联合见证'],['calls','目标端调用'],['effects','前提消除'],['shared','共同调用'],['boundaries','反例边界'],['drafts','传参待核'],['pending','新增待核']]);
  const [mode,key]=first.includes('|')?first.split('|',2):['',first];
  filter.value=mode;
- const q=input(key,'研究编号、目标定理或工具名');
+ const q=input(key,'研究编号、目标定理、工具名或反例编号');
  let start=0;
  const back=button('上一页',()=>{start=Math.max(0,start-30);return go()},'sub');
  const next=button('下一页',()=>{start+=30;return go()},'sub');

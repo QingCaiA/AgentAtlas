@@ -371,3 +371,36 @@ main[data-page=risk] #tools .solid{order:4}
 .risk-start .body{color:var(--sub)}
 .risk-start .row{justify-content:center}
 @media(max-width:720px){.risk-start{margin:2vh auto}}
+
+/* Read-only review packet, scoped to the selected revision. */
+#pop:has(.review-desk) .pophead{display:flex;align-items:center;gap:12px}
+#pop:has(.review-desk) .pophead button{flex:none}
+.review-desk{min-width:0}
+.review-desk>select,.review-grid input{width:100%;text-overflow:ellipsis}
+.review-desk .row>details{margin:0 0 0 auto}
+.review-desk .row>details[open]{width:100%;background:var(--side);padding:8px 12px;border-radius:7px}
+.review-desk .row>details[open] .minor{margin-top:8px}
+#content .review-desk h3{margin:12px 0 5px}
+.review-desk .tabs{margin-bottom:12px}
+.review-desk .row input{flex:1 1 210px}
+.review-grid{display:grid;grid-template-columns:minmax(156px,30%) minmax(0,1fr);gap:18px;margin-top:12px}
+.review-choices{display:flex;flex-direction:column;gap:4px;max-height:51dvh;overflow:auto;padding:5px;overscroll-behavior:contain}
+.review-choices button{display:block;text-align:left;border:none;background:transparent;padding:9px 11px;flex-shrink:0;line-height:1.6}
+.review-choices button span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.review-choices button small{display:block;margin-top:3px;font-size:12px}
+.review-choices button[aria-pressed=true]{background:var(--tint);color:var(--purple);font-weight:620}
+.review-choices button[aria-pressed=true] small{color:inherit;font-weight:400}
+.review-proof{min-width:0;padding-left:18px;border-left:1px solid var(--line)}
+.review-proof .box{margin:10px 0;padding:10px 13px}
+.review-desk .part{padding:5px 0}
+.review-desk .part details{margin:6px 0}
+.review-source pre{max-height:30dvh;padding:8px 12px;margin:5px 0}
+.review-hit{background:var(--tint);color:var(--purple);font-weight:600}
+@media(max-width:660px){
+ .review-grid{grid-template-columns:minmax(0,1fr);gap:8px}
+ .review-choices{max-height:155px}
+ .review-choices button{padding:7px 9px}
+ .review-proof{padding:6px 0 0;border-left:0;border-top:1px solid var(--line)}
+ .review-desk .tabs{flex-wrap:wrap;gap:5px 14px}
+ .review-desk .tabs button{font-size:13px;padding:7px 1px}
+}
